@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KOReader Button viewer</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --panel: #ffffffee; --ink: #1d232a; --muted: #66707a; --line: #dcd8d0; --accent: #0D6284;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #15181c; --panel: #1f2328ee; --ink: #e9ecef; --muted: #9aa3ad; --line: #343a41; --accent: #5fb4d6; }
+  }
+  :root[data-theme="dark"] { --bg: #15181c; --panel: #1f2328ee; --ink: #e9ecef; --muted: #9aa3ad; --line: #343a41; --accent: #5fb4d6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; }
+  .panel { position: fixed; top: 16px; left: 16px; width: 280px; max-height: calc(100% - 32px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(8px); }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .row { margin: 12px 0; }
+  .row > label.t { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--ink); padding: 6px 0; cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .checks label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
+  .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .dl a { display: block; padding: 6px 8px; margin: 4px 0; border: 1px solid var(--line); border-radius: 8px;
+    color: var(--ink); text-decoration: none; font-size: 12.5px; }
+  .dl a:hover { border-color: var(--accent); }
+  .dl a b { color: var(--accent); font-weight: 600; }
+  .hint { position: fixed; right: 16px; bottom: 12px; color: var(--muted); font-size: 12px; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-top: 4px; }
+  @media (max-width: 640px) {
+    .panel { left: 16px; right: 16px; width: auto; top: auto; bottom: 16px; max-height: 45%; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div class="panel">
+  <h1>KOReader Button</h1>
+  <div class="sub" id="dims"></div>
+  <div class="row"><div class="seg" id="ver"><button data-v="v2" class="on">v2</button><button data-v="v1">v1</button></div></div>
+  <div class="row"><label class="t"><span>Explode</span><span id="exv">0%</span></label><input id="explode" type="range" min="0" max="100" value="0"></div>
+  <div class="row"><label class="t"><span>Section (front to back)</span><span id="secv">off</span></label><input id="section" type="range" min="0" max="100" value="100"></div>
+  <div class="row checks">
+    <label><input type="checkbox" id="spin" checked> Rotate 360°</label>
+    <label><input type="checkbox" id="elec"> Show electronics (stand-ins)</label>
+  </div>
+  <div class="row checks" id="parts"></div>
+  <details class="dl" open><summary>Downloads (v2)</summary><div id="dl"></div></details>
+</div>
+<div class="hint">drag to orbit · scroll to zoom · right-drag to pan</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+const DATA = /*__DATA__*/null;
+
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 2000);
+camera.up.set(0, 0, 1);
+camera.position.set(70, -95, 70);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0, 8);
+controls.enableDamping = true;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.6;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(60, -80, 120); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(-80, 90, 40); scene.add(rim);
+
+const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1000);
+const loader = new STLLoader();
+const groups = {};
+const allMaterials = [];
+
+function material(color, opts = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide,
+    clippingPlanes: [clip], ...opts });
+  allMaterials.push(m);
+  return m;
+}
+
+for (const ver of ["v1", "v2"]) {
+  const g = new THREE.Group(); g.visible = ver === "v2"; scene.add(g); groups[ver] = g;
+  for (const p of DATA[ver]) {
+    const geo = loader.parse(b64(p.stl).buffer); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material(p.color));
+    mesh.userData = { name: p.name, explode: new THREE.Vector3(...p.explode) };
+    g.add(mesh);
+  }
+}
+const elec = new THREE.Group(); elec.visible = false; groups.v2.add(elec);
+for (const e of DATA.electronics) {
+  const geo = e.cyl ? new THREE.CylinderGeometry(e.cyl[0], e.cyl[0], e.cyl[1], 24).rotateX(Math.PI / 2)
+                    : new THREE.BoxGeometry(...e.size);
+  const mesh = new THREE.Mesh(geo, material(e.color, { transparent: true, opacity: 0.85 }));
+  mesh.position.set(...e.pos);
+  mesh.userData = { name: e.name, explode: new THREE.Vector3(0, 0, 0) };
+  elec.add(mesh);
+}
+
+let ver = "v2";
+const exEl = document.getElementById("explode"), secEl = document.getElementById("section");
+function applyExplode() {
+  const t = exEl.value / 100;
+  document.getElementById("exv").textContent = Math.round(t * 100) + "%";
+  for (const g of Object.values(groups)) g.traverse(o => {
+    if (o.isMesh && o.parent !== elec) o.position.copy(o.userData.explode).multiplyScalar(t);
+  });
+}
+function applySection() {
+  const v = +secEl.value;
+  const w = DATA.dims[ver][1];
+  clip.constant = v >= 100 ? 1000 : -(-w / 2 - 1 + (w + 2) * v / 100);
+  document.getElementById("secv").textContent = v >= 100 ? "off" : `y = ${(-w / 2 - 1 + (w + 2) * v / 100).toFixed(1)} mm`;
+}
+exEl.oninput = applyExplode; secEl.oninput = applySection;
+document.getElementById("spin").onchange = e => controls.autoRotate = e.target.checked;
+document.getElementById("elec").onchange = e => elec.visible = e.target.checked;
+
+function buildPartToggles() {
+  const box = document.getElementById("parts"); box.innerHTML = "";
+  for (const m of groups[ver].children.filter(o => o.isMesh)) {
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox" checked> <span class="sw" style="background:${"#" + m.material.color.getHexString()}"></span> ${m.userData.name}`;
+    l.querySelector("input").onchange = e => m.visible = e.target.checked;
+    box.appendChild(l);
+  }
+  const d = DATA.dims[ver];
+  document.getElementById("dims").textContent = `${ver}: ${d[0]} × ${d[1]} × ${d[2]} mm`;
+}
+document.querySelectorAll("#ver button").forEach(b => b.onclick = () => {
+  ver = b.dataset.v;
+  document.querySelectorAll("#ver button").forEach(x => x.classList.toggle("on", x === b));
+  for (const [k, g] of Object.entries(groups)) g.visible = k === ver;
+  document.getElementById("elec").disabled = ver !== "v2";
+  buildPartToggles(); applySection();
+});
+
+const dl = document.getElementById("dl");
+for (const name of DATA.downloads) {
+  const type = name.endsWith(".3mf") ? "model/3mf" : "model/stl";
+  const url = URL.createObjectURL(new Blob([b64(DATA.blobs[name])], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  const label = name.replace("koreader-button-v2", "").replace(/^-/, "") || name;
+  a.innerHTML = name.endsWith(".3mf") ? `<b>3MF</b> all parts, print-ready` : `<b>STL</b> ${label.replace(".stl", "")}`;
+  dl.appendChild(a);
+}
+
+// optional URL state, e.g. viewer.html?v=v2&explode=60&section=40&elec=1&spin=0&az=-30&el=25&zoom=1.4
+const q = new URLSearchParams(location.search);
+if (q.get("v") === "v1") document.querySelector('#ver button[data-v="v1"]').click();
+if (q.has("explode")) exEl.value = q.get("explode");
+if (q.has("section")) secEl.value = q.get("section");
+if (q.get("elec") === "1") { const c = document.getElementById("elec"); c.checked = true; elec.visible = true; }
+if (q.get("spin") === "0") { document.getElementById("spin").checked = false; controls.autoRotate = false; }
+if (q.has("hide")) for (const n of q.get("hide").split(","))
+  groups[ver].children.forEach(m => { if (m.userData.name === n) m.visible = false; });
+if (q.has("az") || q.has("el") || q.has("zoom")) {
+  const az = THREE.MathUtils.degToRad(+(q.get("az") ?? -35)), el = THREE.MathUtils.degToRad(+(q.get("el") ?? 30));
+  const r = 140 / +(q.get("zoom") ?? 1);
+  const t = (q.get("t") ?? "0,0,8").split(",").map(Number);
+  controls.target.set(...t);
+  camera.position.set(t[0] + r * Math.cos(el) * Math.sin(az), t[1] - r * Math.cos(el) * Math.cos(az), t[2] + r * Math.sin(el));
+  controls.update();
+}
+if (q.get("panel") === "0") document.querySelector(".panel").style.display = "none";
+buildPartToggles(); applyExplode(); applySection();
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

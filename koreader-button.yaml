@@ -1,14 +1,25 @@
+# KOReader page turner: Seeed XIAO ESP32-C6, a push button on GPIO2 (D2) to GND.
+# Short press: next page. Long press: previous page. Settings and status on the
+# device's web page, http://koreader-button.local (login: admin).
+#
+# Secrets (secrets.yaml next to this file): wifi_ssid, wifi_password,
+# ota_password, ap_password, web_password, koreader_button_api_key.
+
 esphome:
   name: koreader-button
   friendly_name: KOReader Button
+  min_version: 2025.12.0
 
 esp32:
   board: esp32-c6-devkitc-1
   framework:
     type: esp-idf
 
-# Enable logging
 logger:
+
+api:
+  encryption:
+    key: !secret koreader_button_api_key
 
 ota:
   - platform: esphome
@@ -17,83 +28,205 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-
-  # Fallback hotspot (captive portal) in case wifi connection fails
+  # Fallback hotspot with a captive portal, if the home Wi-Fi can't be reached
   ap:
     ssid: "KOReader-Button Fallback"
     password: !secret ap_password
 
 captive_portal:
 
-# Web UI
+# ========================
+# Web page
+# ========================
 web_server:
   port: 80
+  version: 3
+  # Serve the page's script from the device itself, so it also works on the
+  # fallback hotspot with no internet
+  local: true
+  auth:
+    type: digest
+    username: admin
+    password: !secret web_password
+  sorting_groups:
+    - id: group_settings
+      name: "KOReader"
+      sorting_weight: 10
+    - id: group_test
+      name: "Test"
+      sorting_weight: 20
+    - id: group_status
+      name: "Status"
+      sorting_weight: 30
 
 # ========================
-# Editable settings (WEB UI)
+# Settings (kept across restarts)
 # ========================
 text:
   - platform: template
     name: "KOReader Host"
     id: koreader_host
+    icon: mdi:tablet
     optimistic: true
     mode: text
     restore_value: true
     initial_value: "192.168.1.100"
+    web_server:
+      sorting_group_id: group_settings
+      sorting_weight: 1
 
 number:
   - platform: template
     name: "KOReader Port"
     id: koreader_port
+    icon: mdi:ethernet
     min_value: 1
     max_value: 65535
     step: 1
+    mode: box
     optimistic: true
     restore_value: true
     initial_value: 8080
+    web_server:
+      sorting_group_id: group_settings
+      sorting_weight: 2
 
 # ========================
-# HTTP client
+# Page turns
 # ========================
-
 http_request:
   useragent: esphome/koreader
   timeout: 5s
 
-# ========================
-# BUTTON (GPIO2 = D2)
-# ========================
+script:
+  - id: turn_page
+    mode: queued
+    max_runs: 3
+    parameters:
+      pages: int
+    then:
+      - http_request.get:
+          url: !lambda |-
+            return "http://" + id(koreader_host).state + ":" +
+                   to_string((int) id(koreader_port).state) +
+                   "/koreader/event/GotoViewRel/" + to_string(pages);
+          on_response:
+            then:
+              - text_sensor.template.publish:
+                  id: last_turn
+                  state: !lambda |-
+                    return str_sprintf("%s: %s (%u ms)", pages > 0 ? "Next" : "Previous",
+                                       response->status_code == 200 ? "OK" :
+                                         str_sprintf("HTTP %d", response->status_code).c_str(),
+                                       (unsigned) response->duration_ms);
+          on_error:
+            then:
+              - text_sensor.template.publish:
+                  id: last_turn
+                  state: !lambda |-
+                    return std::string(pages > 0 ? "Next" : "Previous") +
+                           ": KOReader not reachable";
 
 binary_sensor:
   - platform: gpio
-    id: button
+    id: page_button
     pin:
       number: GPIO2
       mode: INPUT_PULLUP
       inverted: true
-
     filters:
       - delayed_on: 10ms
       - delayed_off: 10ms
-
     on_multi_click:
-
       # SHORT PRESS → NEXT PAGE
       - timing:
           - ON for 50ms to 500ms
         then:
-          - http_request.get:
-              url: !lambda |-
-                return "http://" + id(koreader_host).state + ":" +
-                       to_string((int)id(koreader_port).state) +
-                       "/koreader/event/GotoViewRel/1";
-
+          - script.execute:
+              id: turn_page
+              pages: 1
       # LONG PRESS → PREVIOUS PAGE
       - timing:
           - ON for at least 800ms
         then:
-          - http_request.get:
-              url: !lambda |-
-                return "http://" + id(koreader_host).state + ":" +
-                       to_string((int)id(koreader_port).state) +
-                       "/koreader/event/GotoViewRel/-1";
+          - script.execute:
+              id: turn_page
+              pages: -1
+
+button:
+  - platform: template
+    name: "Next page"
+    icon: mdi:chevron-right
+    on_press:
+      - script.execute:
+          id: turn_page
+          pages: 1
+    web_server:
+      sorting_group_id: group_test
+      sorting_weight: 1
+  - platform: template
+    name: "Previous page"
+    icon: mdi:chevron-left
+    on_press:
+      - script.execute:
+          id: turn_page
+          pages: -1
+    web_server:
+      sorting_group_id: group_test
+      sorting_weight: 2
+  - platform: restart
+    name: "Restart"
+    web_server:
+      sorting_group_id: group_status
+      sorting_weight: 9
+
+# ========================
+# Status
+# ========================
+text_sensor:
+  - platform: template
+    name: "Last page turn"
+    id: last_turn
+    icon: mdi:book-open-page-variant
+    web_server:
+      sorting_group_id: group_test
+      sorting_weight: 3
+  - platform: uptime
+    name: "Uptime"
+    web_server:
+      sorting_group_id: group_status
+      sorting_weight: 3
+  - platform: wifi_info
+    ip_address:
+      name: "IP address"
+      web_server:
+        sorting_group_id: group_status
+        sorting_weight: 2
+
+sensor:
+  - platform: wifi_signal
+    name: "Wi-Fi signal"
+    update_interval: 60s
+    web_server:
+      sorting_group_id: group_status
+      sorting_weight: 1
+
+# ========================
+# Antenna: the XIAO ESP32-C6 starts on its built-in antenna. GPIO3 low powers
+# the RF switch; GPIO14 high picks the U.FL socket (the external antenna).
+# ========================
+switch:
+  - platform: gpio
+    pin: GPIO3
+    id: rf_switch_power
+    inverted: true
+    restore_mode: ALWAYS_ON
+    internal: true
+  - platform: gpio
+    pin: GPIO14
+    name: "External antenna"
+    icon: mdi:antenna
+    restore_mode: ALWAYS_ON
+    web_server:
+      sorting_group_id: group_status
+      sorting_weight: 4
