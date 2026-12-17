@@ -8,12 +8,16 @@ Built with a Seeed XIAO ESP32-C6 running [ESPHome](https://esphome.io/), housed 
 
 ## How It Works
 
-The button connects to your Wi-Fi and sends HTTP requests to KOReader's built-in web server:
+The button connects to your Wi-Fi and talks to a small KOReader plugin, [`buttonlink.koplugin`](buttonlink.koplugin/), on the reader:
 
 - **Short press** - next page
 - **Long press** (800ms+) - previous page
 
-The button finds the reader by itself. A small KOReader plugin, `buttonlink.koplugin`, answers when the button asks "where are you?" over the local network, and starts KOReader's HTTP server if it isn't running. The button keeps the last address that worked and only searches again when that fails, so a reader that got a new IP, or a different network such as a phone hotspot, needs no setup.
+The button finds the reader by itself. It broadcasts "where are you?" on the local network, and the plugin answers. The button keeps the last address that worked and only searches again when that fails. A reader that got a new IP, or moved to a different network such as a phone hotspot, needs no setup.
+
+Page turns are short UDP messages. The plugin replies to each one, and the button resends until it gets that reply. Every press carries a number, and the plugin turns the page only once per number, so a lost reply never turns two pages.
+
+The plugin is off until you turn it on, so the reader isn't kept awake by a button you aren't using. It turns itself off again after a while without a press.
 
 The device's own web page shows the reader it found, and has Next/Previous test buttons, the result of the last page turn, and Wi-Fi signal and uptime. Host and port can still be set there by hand.
 
@@ -56,11 +60,40 @@ Copy the [`buttonlink.koplugin`](buttonlink.koplugin/) folder into KOReader's `p
 | Kobo | `.adds/koreader/plugins/` on the USB drive |
 | PocketBook | `applications/koreader/plugins/` |
 
-It shows up as **Menu > Network > KOReader Button**, ticked. It listens on UDP port 18080 and opens that port in the Kindle's firewall while KOReader runs.
+Or copy it over Wi-Fi with KOReader's SSH server (**Menu > Network > SSH server**, port 2222). It has no SFTP, so send it with tar (Kindle path shown):
 
-The plugin starts the HTTP server when the button asks. KOReader stops that server when you open another book, and the next press starts it again, which adds a second to that press. To avoid that, tick **Menu > Tools > More tools > KOReader HTTP inspector > Auto start HTTP server**.
+```bash
+tar -c buttonlink.koplugin | ssh -p 2222 root@<reader-ip> 'cd /mnt/us/koreader/plugins && tar x'
+```
 
-Without the plugin, start the HTTP server by hand (**Menu > Tools > More tools > KOReader HTTP inspector > Start HTTP server**) and type the reader's IP address and port 8080 into the button's web page.
+The plugin appears under **Menu > Network > KOReader Button**:
+
+![KOReader Button in the Network menu](images/koreader/menu-off.png)
+
+Turn it on there before you use the button. While it's on, it listens on UDP port 18080, and opens that port in the Kindle's firewall. When you turn it on, it also turns Wi-Fi on if Wi-Fi is off.
+
+It turns itself off:
+
+- after 15 minutes without a press (5, 15, 30 or 60, in the same menu)
+- when the reader goes to sleep
+- when Wi-Fi goes down
+
+When it turns off, it also turns Wi-Fi off if it was the one that turned it on.
+
+Tick **Turn on when KOReader starts or wakes** to have it on whenever you pick up the reader. It still turns off after the idle time.
+
+A Wi-Fi reader stays awake while the plugin listens: KOReader checks the network 20 times a second, and Wi-Fi stays on. That's why the plugin is off unless you're using the button.
+
+KOReader's **Disable Wi-Fi connection when inactive** (**Menu > Network**) can switch Wi-Fi off during a slow chapter, and the plugin then turns off too. If that happens, untick it while you use the button.
+
+To see whether the plugin is on:
+
+- The menu entry reads **KOReader Button: Off**, **On, waiting for the button** or **Connected, last press 2 min ago**.
+- While it's on, the status bar at the bottom of a book page shows **Button**. You can turn this off in the plugin's menu.
+
+To turn it on and off without the menu, set a gesture to **Toggle KOReader Button**: **Menu > Taps and gestures > Gesture manager**, pick a gesture such as a corner tap, then **General**.
+
+The plugin doesn't need KOReader's HTTP inspector, so you can leave that off.
 
 ### 2. ESPHome
 
@@ -81,9 +114,11 @@ Flash with ESPHome:
 esphome run koreader-button.yaml
 ```
 
+The first flash needs a USB cable. After that, `esphome run` offers to update the button over Wi-Fi.
+
 ### 3. Configure
 
-After flashing, open http://koreader-button.local (or the device's IP address) and log in as `admin` with your `web_password`. With KOReader open on the same network, press **Find reader** under **KOReader**: the reader and its address appear. Then press **Next page** under **Test** to check it works.
+After flashing, open http://koreader-button.local (or the device's IP address) and log in as `admin` with your `web_password`. With KOReader open on the same network and the plugin on, press **Find reader** under **KOReader**: the reader and its address appear. Then press **Next page** under **Test** to check it works.
 
 If the button can't reach your Wi-Fi, it opens a hotspot called `KOReader-Button Fallback` (password `ap_password`). Join it to set new Wi-Fi details.
 
