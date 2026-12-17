@@ -86,10 +86,14 @@ A Wi-Fi reader stays awake while the plugin listens: KOReader checks the network
 
 KOReader's **Disable Wi-Fi connection when inactive** (**Menu > Network**) can switch Wi-Fi off during a slow chapter, and the plugin then turns off too. If that happens, untick it while you use the button.
 
+Its own menu, here with the button connected:
+
+![The plugin's menu, connected](images/koreader/menu-connected.png)
+
 To see whether the plugin is on:
 
 - The menu entry reads **KOReader Button: Off**, **On, waiting for the button** or **Connected, last press 2 min ago**.
-- While it's on, the status bar at the bottom of a book page shows **Button**. You can turn this off in the plugin's menu.
+- While it's on, the status bar at the bottom of a book page shows **Button**, as its **External content** item. You only see it next to your other items when the status bar shows **Show all selected items at once** (in its settings); otherwise it's one of the items a tap on the status bar cycles through. You can turn it off in the plugin's menu.
 
 To turn it on and off without the menu, set a gesture to **Toggle KOReader Button**: **Menu > Taps and gestures > Gesture manager**, pick a gesture such as a corner tap, then **General**.
 
