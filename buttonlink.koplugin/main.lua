@@ -343,7 +343,7 @@ function ButtonLink:addToMainMenu(menu_items)
             },
             {
                 text = _("Show in status bar"),
-                help_text = _([[Shows "Button" in the status bar while it is on. Takes effect when the next book opens.]]),
+                help_text = _([[Shows "Button" in the status bar while it is on, as the status bar's External content item. To see it next to your other items, tick "Show all selected items at once" in the status bar settings; otherwise it is one of the items a tap cycles through. Takes effect when the next book opens.]]),
                 checked_func = function() return settings.status_bar end,
                 callback = function()
                     settings.status_bar = not settings.status_bar
