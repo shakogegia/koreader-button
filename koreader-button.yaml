@@ -2,6 +2,12 @@
 # Short press: next page. Long press: previous page. Settings and status on the
 # device's web page, http://koreader-button.local (login: admin).
 #
+# Deep sleep: after "Sleep after" minutes without a press it sleeps, and the
+# button wakes it. The waking press turns a page once Wi-Fi is back (next, or
+# previous if still held about a second after waking). While it sleeps, the web
+# page, Home Assistant and OTA updates can't reach it: press the button first,
+# or turn on "Stay awake".
+#
 # Secrets (secrets.yaml next to this file): wifi_ssid, wifi_password,
 # ota_password, ap_password, web_password, koreader_button_api_key.
 
@@ -11,6 +17,21 @@ esphome:
   min_version: 2025.12.0
   includes:
     - koreader_link.h
+  on_boot:
+    # A wake by the button: decide the waking press's direction, then arm the
+    # normal clicks once it's let go, so that press isn't counted twice.
+    - lambda: |-
+        if (koreader_link::woke_by_button()) id(wake_pages) = 1;
+    - delay: 700ms
+    - lambda: |-
+        if (id(wake_pages) != 0 && id(page_button).state) id(wake_pages) = -1;
+        id(wake_decided) = true;
+    - wait_until:
+        condition:
+          binary_sensor.is_off: page_button
+    - delay: 50ms
+    - lambda: id(clicks_armed) = true;
+    - script.execute: sleep_timer
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -30,9 +51,24 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  # Look for the reader as soon as the button is on the network
+  # Skip the scan and join the configured network straight away: faster wakes
+  fast_connect: true
+  # On a wake by the button, turn the page. Otherwise look for the reader.
   on_connect:
-    - script.execute: find_reader
+    - wait_until:
+        condition:
+          lambda: return id(wake_decided);
+        timeout: 2s
+    - if:
+        condition:
+          lambda: return id(wake_pages) != 0;
+        then:
+          - script.execute:
+              id: turn_page
+              pages: !lambda return id(wake_pages);
+          - lambda: id(wake_pages) = 0;
+        else:
+          - script.execute: find_reader
   # Fallback hotspot with a captive portal, if the home Wi-Fi can't be reached
   ap:
     ssid: "KOReader-Button Fallback"
@@ -97,6 +133,22 @@ number:
     web_server:
       sorting_group_id: group_settings
       sorting_weight: 2
+  - platform: template
+    name: "Sleep after (min, 0 = never)"
+    id: sleep_minutes
+    icon: mdi:sleep
+    min_value: 0
+    max_value: 120
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 10
+    on_value:
+      - script.execute: sleep_timer
+    web_server:
+      sorting_group_id: group_status
+      sorting_weight: 5
 
 # ========================
 # Page turns
@@ -105,8 +157,41 @@ globals:
   - id: reader_found
     type: bool
     initial_value: "false"
+  # The page turn owed to the press that woke the button: 1, -1, or 0 for none
+  - id: wake_pages
+    type: int
+    initial_value: "0"
+  - id: wake_decided
+    type: bool
+    initial_value: "false"
+  # False until the button is let go after boot
+  - id: clicks_armed
+    type: bool
+    initial_value: "false"
+
+deep_sleep:
+  id: sleeper
+  wakeup_pin:
+    number: GPIO2
+    mode: INPUT_PULLUP
+    inverted: true
+    allow_other_uses: true
+  # Don't sleep while the button is held
+  wakeup_pin_mode: KEEP_AWAKE
 
 script:
+  # Sleeps after "Sleep after" minutes; every page turn starts it again
+  - id: sleep_timer
+    mode: restart
+    then:
+      - delay: !lambda return (uint32_t) (id(sleep_minutes).state * 60000);
+      - if:
+          condition:
+            lambda: return id(sleep_minutes).state > 0 && !id(stay_awake).state;
+          then:
+            - logger.log: "No press for a while: going to sleep"
+            - deep_sleep.enter: sleeper
+
   # Broadcast for a reader running buttonlink.koplugin and save its address
   - id: find_reader
     then:
@@ -130,6 +215,7 @@ script:
     parameters:
       pages: int
     then:
+      - script.execute: sleep_timer
       - if:
           condition:
             lambda: return id(koreader_host).state.empty();
@@ -161,6 +247,7 @@ binary_sensor:
       number: GPIO2
       mode: INPUT_PULLUP
       inverted: true
+      allow_other_uses: true
     filters:
       - delayed_on: 10ms
       - delayed_off: 10ms
@@ -169,16 +256,24 @@ binary_sensor:
       - timing:
           - ON for 50ms to 500ms
         then:
-          - script.execute:
-              id: turn_page
-              pages: 1
+          - if:
+              condition:
+                lambda: return id(clicks_armed);
+              then:
+                - script.execute:
+                    id: turn_page
+                    pages: 1
       # LONG PRESS → PREVIOUS PAGE
       - timing:
           - ON for at least 800ms
         then:
-          - script.execute:
-              id: turn_page
-              pages: -1
+          - if:
+              condition:
+                lambda: return id(clicks_armed);
+              then:
+                - script.execute:
+                    id: turn_page
+                    pages: -1
 
 button:
   - platform: template
@@ -272,3 +367,15 @@ switch:
     web_server:
       sorting_group_id: group_status
       sorting_weight: 4
+  # Keeps it awake for updates and setup; off again after a restart
+  - platform: template
+    name: "Stay awake"
+    id: stay_awake
+    icon: mdi:coffee
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    on_turn_off:
+      - script.execute: sleep_timer
+    web_server:
+      sorting_group_id: group_status
+      sorting_weight: 6
