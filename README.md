@@ -93,9 +93,14 @@ Its own menu, here with the button connected:
 To see whether the plugin is on:
 
 - The menu entry reads **KOReader Button: Off**, **On, waiting for the button** or **Connected, last press 2 min ago**.
+
+  ![KOReader Button connected, in the Network menu](images/koreader/network-connected.png)
+
 - While it's on, the status bar at the bottom of a book page shows **Button**, as its **External content** item. You only see it next to your other items when the status bar shows **Show all selected items at once** (in its settings); otherwise it's one of the items a tap on the status bar cycles through. You can turn it off in the plugin's menu.
 
 To turn it on and off without the menu, set a gesture to **Toggle KOReader Button**: **Menu > Taps and gestures > Gesture manager**, pick a gesture such as a corner tap, then **General**.
+
+With the Simple UI plugin, the same action can be a home-screen button: **Quick Actions > Create Quick Action > System Actions > Toggle KOReader Button**. The button doesn't show whether it's on; a short note does when you tap it.
 
 The plugin doesn't need KOReader's HTTP inspector, so you can leave that off.
 
