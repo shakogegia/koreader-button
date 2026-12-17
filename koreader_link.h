@@ -13,7 +13,9 @@
 #include <cstring>
 #include <string>
 
+#include "esp_idf_version.h"
 #include "esp_random.h"
+#include "esp_sleep.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 
@@ -176,6 +178,15 @@ inline Turn turn(const std::string &host, int port, int pages, int attempts = 3,
   ::close(sock);
   ESP_LOGD(TAG, "Turn %d: result %d after %u ms", pages, (int) t.result, (unsigned) t.ms);
   return last() = t;
+}
+
+// True when this boot is a wake from deep sleep by the button (GPIO wakeup).
+inline bool woke_by_button() {
+#if ESP_IDF_VERSION_MAJOR >= 6
+  return (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_GPIO)) != 0;
+#else
+  return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
+#endif
 }
 
 // For the "Last page turn" sensor.

@@ -129,6 +129,14 @@ The first flash needs a USB cable. After that, `esphome run` offers to update th
 
 After flashing, open http://koreader-button.local (or the device's IP address) and log in as `admin` with your `web_password`. With KOReader open on the same network and the plugin on, press **Find reader** under **KOReader**: the reader and its address appear. Then press **Next page** under **Test** to check it works.
 
+#### Deep sleep
+
+After 10 minutes without a press, the button goes into deep sleep, where it uses almost no power. Set the time under **Status > Sleep after**; 0 means it never sleeps.
+
+Pressing the button wakes it. It reconnects to Wi-Fi, which takes a second or two, and then turns the page. Hold the waking press for about a second to turn back instead. Presses after that are instant until it sleeps again.
+
+While it sleeps, its web page, Home Assistant and updates over Wi-Fi can't reach it. Press the button to wake it, then turn on **Status > Stay awake** before an update or setup. That switch turns itself off at the next restart, so the button goes back to sleeping after an update.
+
 If the button can't reach your Wi-Fi, it opens a hotspot called `KOReader-Button Fallback` (password `ap_password`). Join it to set new Wi-Fi details.
 
 Home Assistant finds the button on its own (Settings > Devices & services > Discovered). It asks for `koreader_button_api_key`.
