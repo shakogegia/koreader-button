@@ -10,7 +10,7 @@ esphome:
   friendly_name: KOReader Button
   min_version: 2025.12.0
   includes:
-    - koreader_discover.h
+    - koreader_link.h
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -68,7 +68,8 @@ web_server:
 # Settings (kept across restarts)
 # ========================
 # Host and port are filled in by "Find reader", which asks buttonlink.koplugin
-# on the reader. They can still be typed in by hand.
+# on the reader. They can still be typed in by hand: the reader's IP address,
+# and the plugin's UDP port, 18080.
 text:
   - platform: template
     name: "KOReader Host"
@@ -92,7 +93,7 @@ number:
     mode: box
     optimistic: true
     restore_value: true
-    initial_value: 8080
+    initial_value: 18080
     web_server:
       sorting_group_id: group_settings
       sorting_weight: 2
@@ -100,11 +101,6 @@ number:
 # ========================
 # Page turns
 # ========================
-http_request:
-  useragent: esphome/koreader
-  # Short, so a stale address gives way to a new search quickly
-  timeout: 2s
-
 globals:
   - id: reader_found
     type: bool
@@ -115,8 +111,8 @@ script:
   - id: find_reader
     then:
       - lambda: |-
-          koreader_discover::Reader reader;
-          id(reader_found) = koreader_discover::find(reader);
+          koreader_link::Reader reader;
+          id(reader_found) = koreader_link::find(reader);
           if (!id(reader_found)) return;
           auto host = id(koreader_host).make_call();
           host.set_value(reader.host);
@@ -126,7 +122,8 @@ script:
           port.perform();
           id(reader_name).publish_state(reader.name + " at " + reader.host);
 
-  # Try the saved address; if it fails, retry_page searches and tries once more
+  # Send the turn to the saved address. If no reader answers there (it moved,
+  # or the plugin is off), search once and try again.
   - id: turn_page
     mode: queued
     max_runs: 3
@@ -138,70 +135,24 @@ script:
             lambda: return id(koreader_host).state.empty();
           then:
             - script.execute: find_reader
-      - http_request.get:
-          url: !lambda |-
-            return "http://" + id(koreader_host).state + ":" +
-                   to_string((int) id(koreader_port).state) +
-                   "/koreader/event/GotoViewRel/" + to_string(pages);
-          on_response:
-            then:
-              - if:
-                  condition:
-                    lambda: return response->status_code == 200;
-                  then:
-                    - text_sensor.template.publish:
-                        id: last_turn
-                        state: !lambda |-
-                          return str_sprintf("%s: OK (%u ms)", pages > 0 ? "Next" : "Previous",
-                                             (unsigned) response->duration_ms);
-                  else:
-                    - script.execute:
-                        id: retry_page
-                        pages: !lambda return pages;
-          on_error:
-            then:
-              - script.execute:
-                  id: retry_page
-                  pages: !lambda return pages;
-
-  - id: retry_page
-    mode: queued
-    max_runs: 3
-    parameters:
-      pages: int
-    then:
-      - script.execute: find_reader
+      - lambda: |-
+          koreader_link::turn(id(koreader_host).state, (int) id(koreader_port).state, pages);
       - if:
           condition:
-            lambda: return !id(reader_found);
+            lambda: |-
+              auto r = koreader_link::last().result;
+              return r == koreader_link::Result::NO_REPLY || r == koreader_link::Result::ERROR;
           then:
-            - text_sensor.template.publish:
-                id: last_turn
-                state: !lambda |-
-                  return std::string(pages > 0 ? "Next" : "Previous") +
-                         ": no reader answered";
-          else:
-            - http_request.get:
-                url: !lambda |-
-                  return "http://" + id(koreader_host).state + ":" +
-                         to_string((int) id(koreader_port).state) +
-                         "/koreader/event/GotoViewRel/" + to_string(pages);
-                on_response:
-                  then:
-                    - text_sensor.template.publish:
-                        id: last_turn
-                        state: !lambda |-
-                          return str_sprintf("%s: %s (%u ms)", pages > 0 ? "Next" : "Previous",
-                                             response->status_code == 200 ? "OK" :
-                                               str_sprintf("HTTP %d", response->status_code).c_str(),
-                                             (unsigned) response->duration_ms);
-                on_error:
-                  then:
-                    - text_sensor.template.publish:
-                        id: last_turn
-                        state: !lambda |-
-                          return std::string(pages > 0 ? "Next" : "Previous") +
-                                 ": KOReader not reachable";
+            - script.execute: find_reader
+            - if:
+                condition:
+                  lambda: return id(reader_found);
+                then:
+                  - lambda: |-
+                      koreader_link::turn(id(koreader_host).state, (int) id(koreader_port).state, pages);
+      - text_sensor.template.publish:
+          id: last_turn
+          state: !lambda return koreader_link::describe(pages, koreader_link::last());
 
 binary_sensor:
   - platform: gpio
