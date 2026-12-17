@@ -30,6 +30,10 @@ local T = require("ffi/util").template
 
 local PORT = 18080
 local QUERY = "KOREADER-BUTTON?"
+-- How long to keep retrying a busy port. KOReader forks helper processes (cover
+-- thumbnails and such), and a fork made while the socket was open keeps the
+-- port bound until it exits, a few seconds after the plugin closed its copy.
+local RETRY_SECONDS = 20
 local IDLE_CHOICES = { 5, 15, 30, 60, 0 } -- 0: never
 
 local settings = G_reader_settings:readSetting("buttonlink", {})
@@ -170,13 +174,47 @@ function session:pause()
     logger.dbg("ButtonLink: stopped listening")
 end
 
+local function showListenError(err)
+    local InfoMessage = require("ui/widget/infomessage")
+    UIManager:show(InfoMessage:new{
+        text = T(_("KOReader Button: cannot listen on UDP port %1.\n\n%2"), PORT, tostring(err)),
+    })
+end
+
+local retry_until = nil
+
+local function retryListen()
+    if not session.active or session.udp then
+        retry_until = nil
+        return
+    end
+    local ok, err = session:listen()
+    if ok then
+        retry_until = nil
+        logger.info("ButtonLink: listening on UDP port", PORT, "after a retry")
+    elseif os.time() < retry_until then
+        UIManager:scheduleIn(1, retryListen)
+    else
+        retry_until = nil
+        logger.warn("ButtonLink: gave up on UDP port", PORT, err)
+        showListenError(err)
+    end
+end
+
+-- Returns false with the error only when it won't retry.
 function session:resume()
     if not self.active then return true end
     local ok, err = self:listen()
-    if not ok then
-        logger.warn("ButtonLink: cannot listen on UDP port", PORT, err)
+    if ok then return true end
+    logger.warn("ButtonLink: cannot listen on UDP port", PORT, err)
+    if tostring(err):find("in use", 1, true) then
+        if not retry_until then
+            retry_until = os.time() + RETRY_SECONDS
+            UIManager:scheduleIn(1, retryListen)
+        end
+        return true
     end
-    return ok, err
+    return false, err
 end
 
 -- quiet: no notification (starting with KOReader or on wake).
@@ -190,10 +228,7 @@ function session:start(quiet)
     end
     local ok, err = self:resume()
     if not ok then
-        local InfoMessage = require("ui/widget/infomessage")
-        UIManager:show(InfoMessage:new{
-            text = T(_("KOReader Button: cannot listen on UDP port %1.\n\n%2"), PORT, tostring(err)),
-        })
+        showListenError(err)
     elseif not quiet then
         Notification:notify(_("KOReader Button on: press it to turn a page."))
     end
@@ -207,6 +242,8 @@ function session:stop(message, leave_wifi)
     if not self.active then return end
     self.active = false
     UIManager:unschedule(idleOff)
+    UIManager:unschedule(retryListen)
+    retry_until = nil
     self:pause()
     if self.wifi_ours and not leave_wifi and NetworkMgr:isWifiOn() then
         NetworkMgr:disableWifi()
