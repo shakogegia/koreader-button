@@ -13,7 +13,9 @@ The button connects to your Wi-Fi and sends HTTP requests to KOReader's built-in
 - **Short press** - next page
 - **Long press** (800ms+) - previous page
 
-KOReader host and port are set on the device's own web page, which also has Next/Previous test buttons, the result of the last page turn, and Wi-Fi signal and uptime.
+The button finds the reader by itself. A small KOReader plugin, `buttonlink.koplugin`, answers when the button asks "where are you?" over the local network, and starts KOReader's HTTP server if it isn't running. The button keeps the last address that worked and only searches again when that fails, so a reader that got a new IP, or a different network such as a phone hotspot, needs no setup.
+
+The device's own web page shows the reader it found, and has Next/Previous test buttons, the result of the last page turn, and Wi-Fi signal and uptime. Host and port can still be set there by hand.
 
 ## Parts
 
@@ -46,11 +48,19 @@ The photos below show v1. For v2, see [Assembly (v2)](#assembly-v2).
 
 ### 1. KOReader
 
-Enable the HTTP server in KOReader:
+Copy the [`buttonlink.koplugin`](buttonlink.koplugin/) folder into KOReader's `plugins` folder and restart KOReader:
 
-**Menu > Network > HTTP server > Start**
+| Device | Folder |
+|---|---|
+| Kindle | `koreader/plugins/` on the USB drive |
+| Kobo | `.adds/koreader/plugins/` on the USB drive |
+| PocketBook | `applications/koreader/plugins/` |
 
-Note the IP address and port shown.
+It shows up as **Menu > Network > KOReader Button**, ticked. It listens on UDP port 18080 and opens that port in the Kindle's firewall while KOReader runs.
+
+The plugin starts the HTTP server when the button asks. KOReader stops that server when you open another book, and the next press starts it again, which adds a second to that press. To avoid that, tick **Menu > Tools > More tools > KOReader HTTP inspector > Auto start HTTP server**.
+
+Without the plugin, start the HTTP server by hand (**Menu > Tools > More tools > KOReader HTTP inspector > Start HTTP server**) and type the reader's IP address and port 8080 into the button's web page.
 
 ### 2. ESPHome
 
@@ -73,7 +83,7 @@ esphome run koreader-button.yaml
 
 ### 3. Configure
 
-After flashing, open http://koreader-button.local (or the device's IP address) and log in as `admin` with your `web_password`. Set the KOReader host and port, then press **Next page** under **Test** to check it works.
+After flashing, open http://koreader-button.local (or the device's IP address) and log in as `admin` with your `web_password`. With KOReader open on the same network, press **Find reader** under **KOReader**: the reader and its address appear. Then press **Next page** under **Test** to check it works.
 
 If the button can't reach your Wi-Fi, it opens a hotspot called `KOReader-Button Fallback` (password `ap_password`). Join it to set new Wi-Fi details.
 

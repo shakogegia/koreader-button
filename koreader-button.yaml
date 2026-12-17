@@ -9,6 +9,8 @@ esphome:
   name: koreader-button
   friendly_name: KOReader Button
   min_version: 2025.12.0
+  includes:
+    - koreader_discover.h
 
 esp32:
   board: esp32-c6-devkitc-1
@@ -28,6 +30,9 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # Look for the reader as soon as the button is on the network
+  on_connect:
+    - script.execute: find_reader
   # Fallback hotspot with a captive portal, if the home Wi-Fi can't be reached
   ap:
     ssid: "KOReader-Button Fallback"
@@ -62,6 +67,8 @@ web_server:
 # ========================
 # Settings (kept across restarts)
 # ========================
+# Host and port are filled in by "Find reader", which asks buttonlink.koplugin
+# on the reader. They can still be typed in by hand.
 text:
   - platform: template
     name: "KOReader Host"
@@ -70,7 +77,6 @@ text:
     optimistic: true
     mode: text
     restore_value: true
-    initial_value: "192.168.1.100"
     web_server:
       sorting_group_id: group_settings
       sorting_weight: 1
@@ -96,15 +102,42 @@ number:
 # ========================
 http_request:
   useragent: esphome/koreader
-  timeout: 5s
+  # Short, so a stale address gives way to a new search quickly
+  timeout: 2s
+
+globals:
+  - id: reader_found
+    type: bool
+    initial_value: "false"
 
 script:
+  # Broadcast for a reader running buttonlink.koplugin and save its address
+  - id: find_reader
+    then:
+      - lambda: |-
+          koreader_discover::Reader reader;
+          id(reader_found) = koreader_discover::find(reader);
+          if (!id(reader_found)) return;
+          auto host = id(koreader_host).make_call();
+          host.set_value(reader.host);
+          host.perform();
+          auto port = id(koreader_port).make_call();
+          port.set_value(reader.port);
+          port.perform();
+          id(reader_name).publish_state(reader.name + " at " + reader.host);
+
+  # Try the saved address; if it fails, retry_page searches and tries once more
   - id: turn_page
     mode: queued
     max_runs: 3
     parameters:
       pages: int
     then:
+      - if:
+          condition:
+            lambda: return id(koreader_host).state.empty();
+          then:
+            - script.execute: find_reader
       - http_request.get:
           url: !lambda |-
             return "http://" + id(koreader_host).state + ":" +
@@ -112,20 +145,63 @@ script:
                    "/koreader/event/GotoViewRel/" + to_string(pages);
           on_response:
             then:
-              - text_sensor.template.publish:
-                  id: last_turn
-                  state: !lambda |-
-                    return str_sprintf("%s: %s (%u ms)", pages > 0 ? "Next" : "Previous",
-                                       response->status_code == 200 ? "OK" :
-                                         str_sprintf("HTTP %d", response->status_code).c_str(),
-                                       (unsigned) response->duration_ms);
+              - if:
+                  condition:
+                    lambda: return response->status_code == 200;
+                  then:
+                    - text_sensor.template.publish:
+                        id: last_turn
+                        state: !lambda |-
+                          return str_sprintf("%s: OK (%u ms)", pages > 0 ? "Next" : "Previous",
+                                             (unsigned) response->duration_ms);
+                  else:
+                    - script.execute:
+                        id: retry_page
+                        pages: !lambda return pages;
           on_error:
             then:
-              - text_sensor.template.publish:
-                  id: last_turn
-                  state: !lambda |-
-                    return std::string(pages > 0 ? "Next" : "Previous") +
-                           ": KOReader not reachable";
+              - script.execute:
+                  id: retry_page
+                  pages: !lambda return pages;
+
+  - id: retry_page
+    mode: queued
+    max_runs: 3
+    parameters:
+      pages: int
+    then:
+      - script.execute: find_reader
+      - if:
+          condition:
+            lambda: return !id(reader_found);
+          then:
+            - text_sensor.template.publish:
+                id: last_turn
+                state: !lambda |-
+                  return std::string(pages > 0 ? "Next" : "Previous") +
+                         ": no reader answered";
+          else:
+            - http_request.get:
+                url: !lambda |-
+                  return "http://" + id(koreader_host).state + ":" +
+                         to_string((int) id(koreader_port).state) +
+                         "/koreader/event/GotoViewRel/" + to_string(pages);
+                on_response:
+                  then:
+                    - text_sensor.template.publish:
+                        id: last_turn
+                        state: !lambda |-
+                          return str_sprintf("%s: %s (%u ms)", pages > 0 ? "Next" : "Previous",
+                                             response->status_code == 200 ? "OK" :
+                                               str_sprintf("HTTP %d", response->status_code).c_str(),
+                                             (unsigned) response->duration_ms);
+                on_error:
+                  then:
+                    - text_sensor.template.publish:
+                        id: last_turn
+                        state: !lambda |-
+                          return std::string(pages > 0 ? "Next" : "Previous") +
+                                 ": KOReader not reachable";
 
 binary_sensor:
   - platform: gpio
@@ -174,6 +250,14 @@ button:
     web_server:
       sorting_group_id: group_test
       sorting_weight: 2
+  - platform: template
+    name: "Find reader"
+    icon: mdi:magnify
+    on_press:
+      - script.execute: find_reader
+    web_server:
+      sorting_group_id: group_settings
+      sorting_weight: 4
   - platform: restart
     name: "Restart"
     web_server:
@@ -184,6 +268,13 @@ button:
 # Status
 # ========================
 text_sensor:
+  - platform: template
+    name: "Reader"
+    id: reader_name
+    icon: mdi:book-search
+    web_server:
+      sorting_group_id: group_settings
+      sorting_weight: 3
   - platform: template
     name: "Last page turn"
     id: last_turn
