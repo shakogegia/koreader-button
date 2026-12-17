@@ -74,7 +74,7 @@ Turn it on there before you use the button. While it's on, it listens on UDP por
 
 It turns itself off:
 
-- after 15 minutes without a press (5, 15, 30 or 60, in the same menu)
+- after 15 minutes without a press (5, 15, 30 or 60, or never, in the same menu)
 - when the reader goes to sleep
 - when Wi-Fi goes down
 

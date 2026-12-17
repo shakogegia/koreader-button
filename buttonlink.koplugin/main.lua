@@ -30,7 +30,7 @@ local T = require("ffi/util").template
 
 local PORT = 18080
 local QUERY = "KOREADER-BUTTON?"
-local IDLE_CHOICES = { 5, 15, 30, 60 }
+local IDLE_CHOICES = { 5, 15, 30, 60, 0 } -- 0: never
 
 local settings = G_reader_settings:readSetting("buttonlink", {})
 settings.enabled = nil -- from the always-on version
@@ -89,7 +89,9 @@ end
 
 local function scheduleIdleOff()
     UIManager:unschedule(idleOff)
-    UIManager:scheduleIn(settings.idle_minutes * 60, idleOff)
+    if settings.idle_minutes > 0 then
+        UIManager:scheduleIn(settings.idle_minutes * 60, idleOff)
+    end
 end
 
 function session:touch()
@@ -300,7 +302,7 @@ function ButtonLink:addToMainMenu(menu_items)
     local idle_items = {}
     for _i, minutes in ipairs(IDLE_CHOICES) do
         table.insert(idle_items, {
-            text = T(_("%1 min"), minutes),
+            text = minutes > 0 and T(_("%1 min"), minutes) or _("Never"),
             radio = true,
             checked_func = function() return settings.idle_minutes == minutes end,
             callback = function()
@@ -337,6 +339,9 @@ function ButtonLink:addToMainMenu(menu_items)
             },
             {
                 text_func = function()
+                    if settings.idle_minutes == 0 then
+                        return _("Turn off when idle: never")
+                    end
                     return T(_("Turn off after %1 min without a press"), settings.idle_minutes)
                 end,
                 sub_item_table = idle_items,
