@@ -6,9 +6,10 @@ Built with a Seeed XIAO ESP32-C6 running [ESPHome](https://esphome.io/), housed 
 
 It works with KOReader, not with the stock Kindle software: on a Kindle that means a jailbroken Kindle running KOReader. Kobo, PocketBook and other readers running KOReader work too.
 
-![KOReader Button v2](images/v2/usb-end.jpeg)
-
-[![A press turns the page](images/v2/demo.webp)](images/v2/demo.mp4)
+<p align="center">
+  <img src="images/v2/usb-end.jpeg" alt="KOReader Button v2" width="300">
+  <a href="images/v2/demo.mp4"><img src="images/v2/demo.webp" alt="A press turns the page" width="494"></a>
+</p>
 
 ## How It Works
 
@@ -54,16 +55,15 @@ The diagram shows v1's 12x12 switch; the 6x6 switch of v2 is wired the same way,
 
 For v2, follow [Assembly (v2)](#assembly-v2). Flash the button and test a page turn before you close the lid.
 
-| | |
-|---|---|
-| ![v2 from the top, USB-C end](images/v2/usb-end.jpeg) | ![v2 side, power slider at ON](images/v2/side-slider.jpeg) |
+| | | |
+|---|---|---|
+| <img src="images/v2/top.jpeg" alt="v2 from the top" width="260"> | <img src="images/v2/usb-end.jpeg" alt="v2, USB-C end" width="260"> | <img src="images/v2/side-slider.jpeg" alt="v2 side, power slider at ON" width="260"> |
 
 The photos below show the inside of v1:
 
-| | |
-|---|---|
-| ![Inside view](images/disassembled/IMG_5668.jpeg) | ![Open case](images/disassembled/IMG_5666.jpeg) |
-| ![Assembly](images/disassembled/IMG_5667.jpeg) | ![Full view](images/disassembled/IMG_5669.jpeg) |
+| | | | |
+|---|---|---|---|
+| <img src="images/disassembled/IMG_5668.jpeg" alt="Inside view" width="190"> | <img src="images/disassembled/IMG_5666.jpeg" alt="Open case" width="190"> | <img src="images/disassembled/IMG_5667.jpeg" alt="Assembly" width="190"> | <img src="images/disassembled/IMG_5669.jpeg" alt="Full view" width="190"> |
 
 ## Setup
 
