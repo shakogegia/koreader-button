@@ -43,7 +43,7 @@ Tools: a soldering iron and thin wire, and a USB-C cable for the first flash.
 
 ## Circuit
 
-![Circuit diagram](images/Circuit.png)
+<img src="images/Circuit.png" alt="Circuit diagram" width="420">
 
 - **Push button** connects to **GND** and **GPIO2 (D2)**
 - **Battery GND** connects directly to the ESP32 **BAT-** pad
