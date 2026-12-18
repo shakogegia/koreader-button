@@ -85,7 +85,9 @@ tar -c buttonlink.koplugin | ssh -p 2222 root@<reader-ip> 'cd /mnt/us/koreader/p
 
 The plugin appears under **Menu > Network > KOReader Button**:
 
-![KOReader Button in the Network menu](images/koreader/menu-off.png)
+| Network menu, plugin off | Network menu, button connected | The plugin's own menu |
+|---|---|---|
+| <img src="images/koreader/menu-off.png" alt="KOReader Button in the Network menu, off" width="260"> | <img src="images/koreader/network-connected.png" alt="KOReader Button connected, in the Network menu" width="260"> | <img src="images/koreader/menu-connected.png" alt="The plugin's menu, connected" width="260"> |
 
 Turn it on there before you use the button. While it's on, it listens on UDP port 18080, and opens that port in the Kindle's firewall. When you turn it on, it also turns Wi-Fi on if Wi-Fi is off. Right after KOReader restarts, the port can be busy for a few seconds; the plugin keeps trying for 20 seconds before it reports an error.
 
@@ -103,16 +105,9 @@ A Wi-Fi reader stays awake while the plugin listens: KOReader checks the network
 
 KOReader's **Disable Wi-Fi connection when inactive** (**Menu > Network**) can switch Wi-Fi off during a slow chapter, and the plugin then turns off too. If that happens, untick it while you use the button.
 
-Its own menu, here with the button connected:
-
-![The plugin's menu, connected](images/koreader/menu-connected.png)
-
 To see whether the plugin is on:
 
 - The menu entry reads **KOReader Button: Off**, **On, waiting for the button** or **Connected, last press 2 min ago**.
-
-  ![KOReader Button connected, in the Network menu](images/koreader/network-connected.png)
-
 - While it's on, the status bar at the bottom of a book page shows **Button**, as its **External content** item. You only see it next to your other items when the status bar shows **Show all selected items at once** (in its settings); otherwise it's one of the items a tap on the status bar cycles through. You can turn it off in the plugin's menu.
 
 To turn it on and off without the menu, set a gesture to **Toggle KOReader Button**: **Menu > Taps and gestures > Gesture manager**, pick a gesture such as a corner tap, then **General**.
