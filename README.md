@@ -1,17 +1,23 @@
 # KOReader Button
 
-A tiny wireless page turner for [KOReader](https://koreader.rocks/). Short press for next page, long press for previous page.
+A tiny wireless page turner (a Kindle remote, or clicker) for [KOReader](https://koreader.rocks/). Short press for next page, long press for previous page.
 
-Built with a Seeed XIAO ESP32-C6 running [ESPHome](https://esphome.io/), housed in a 3D-printed case.
+Built with a Seeed XIAO ESP32-C6 running [ESPHome](https://esphome.io/), housed in a 3D-printed case. Print files are also on [MakerWorld](https://makerworld.com/en/models/2712283-koreader-button).
 
-![KOReader Button](picture.jpeg)
+It works with KOReader, not with the stock Kindle software: on a Kindle that means a jailbroken Kindle running KOReader. Kobo, PocketBook and other readers running KOReader work too.
+
+![KOReader Button v2](images/v2/usb-end.jpeg)
+
+[![A press turns the page](images/v2/demo.webp)](images/v2/demo.mp4)
 
 ## How It Works
 
 The button connects to your Wi-Fi and talks to a small KOReader plugin, [`buttonlink.koplugin`](buttonlink.koplugin/), on the reader:
 
-- **Short press** - next page
-- **Long press** (800ms+) - previous page
+- **Short press** (up to half a second) - next page
+- **Long press** (0.8 s or more) - previous page
+
+A press between the two does nothing.
 
 The button finds the reader by itself. It broadcasts "where are you?" on the local network, and the plugin answers. The button keeps the last address that worked and only searches again when that fails. A reader that got a new IP, or moved to a different network such as a phone hotspot, needs no setup.
 
@@ -19,17 +25,20 @@ Page turns are short UDP messages. The plugin replies to each one, and the butto
 
 The plugin is off until you turn it on, so the reader isn't kept awake by a button you aren't using. It turns itself off again after a while without a press.
 
-The device's own web page shows the reader it found, and has Next/Previous test buttons, the result of the last page turn, and Wi-Fi signal and uptime. Host and port can still be set there by hand.
+The device's own web page shows the reader it found, and has Next/Previous test buttons, the result of the last page turn, and Wi-Fi signal, IP address and uptime. It also has the deep sleep settings (**Sleep after**, **Stay awake**), the **External antenna** switch and a **Restart** button. Host and port can still be set there by hand.
 
 ## Parts
 
 | Part | Description |
 |------|-------------|
-| ![ESP32-C6](images/parts/esp32%20c6.jpg) | **Seeed Studio XIAO ESP32-C6** |
-| ![Push button](images/parts/push%20button.jpg) | **Tactile switch** 6x6x5mm, 4-pin through-hole (v2, with a printed cap). v1 used a 12x12x7.3mm switch with its own cap |
-| ![Battery](images/parts/battery.jpg) | **680mAh LiPo battery** (802530) |
-| ![On/off switch](images/parts/on-off%20switch.jpg) | **Slide switch** SS12D00G4 (on/off) |
-| ![Screw](images/parts/screw.png) | **M1.7x8 screw** (v1 only, the v2 lid snaps shut) |
+| <img src="images/parts/esp32%20c6.jpg" alt="ESP32-C6" width="72"> | **Seeed Studio XIAO ESP32-C6**. A XIAO ESP32-C3 should also work |
+| <img src="images/parts/push%20button.jpg" alt="Push button" width="72"> | **Tactile switch** 6x6 mm, 4-pin through-hole, 4.3 to about 8 mm tall, with the printed cap (v2). The photo shows the 12x12x7.3 mm switch with its own cap that v1 uses |
+| <img src="images/parts/battery.jpg" alt="Battery" width="72"> | **680mAh LiPo battery** (802530) |
+| <img src="images/parts/on-off%20switch.jpg" alt="On/off switch" width="72"> | **Slide switch** SS12D00G4 (on/off) |
+| | **2.4 GHz antenna with a U.FL plug**, a small flat one. The firmware uses it; without one, see [Antenna](#antenna) |
+| <img src="images/parts/screw.png" alt="Screw" width="72"> | **M1.7x8 screw** (v1 only, the v2 lid snaps shut) |
+
+Tools: a soldering iron and thin wire, and a USB-C cable for the first flash.
 
 ## Circuit
 
@@ -39,9 +48,17 @@ The device's own web page shows the reader it found, and has Next/Previous test 
 - **Battery GND** connects directly to the ESP32 **BAT-** pad
 - **Battery +** goes through the **slide switch** to the ESP32 **BAT+** pad (on/off)
 
+The diagram shows v1's 12x12 switch; the 6x6 switch of v2 is wired the same way, across two legs on opposite sides.
+
 ## Assembly
 
-The photos below show v1. For v2, see [Assembly (v2)](#assembly-v2).
+For v2, follow [Assembly (v2)](#assembly-v2). Flash the button and test a page turn before you close the lid.
+
+| | |
+|---|---|
+| ![v2 from the top, USB-C end](images/v2/usb-end.jpeg) | ![v2 side, power slider at ON](images/v2/side-slider.jpeg) |
+
+The photos below show the inside of v1:
 
 | | |
 |---|---|
@@ -70,7 +87,7 @@ The plugin appears under **Menu > Network > KOReader Button**:
 
 ![KOReader Button in the Network menu](images/koreader/menu-off.png)
 
-Turn it on there before you use the button. While it's on, it listens on UDP port 18080, and opens that port in the Kindle's firewall. When you turn it on, it also turns Wi-Fi on if Wi-Fi is off.
+Turn it on there before you use the button. While it's on, it listens on UDP port 18080, and opens that port in the Kindle's firewall. When you turn it on, it also turns Wi-Fi on if Wi-Fi is off. Right after KOReader restarts, the port can be busy for a few seconds; the plugin keeps trying for 20 seconds before it reports an error.
 
 It turns itself off:
 
@@ -141,9 +158,26 @@ If the button can't reach your Wi-Fi, it opens a hotspot called `KOReader-Button
 
 Home Assistant finds the button on its own (Settings > Devices & services > Discovered). It asks for `koreader_button_api_key`.
 
-The board uses an external antenna on its U.FL socket: the config switches the XIAO's RF switch away from the built-in ceramic antenna (GPIO3 low, GPIO14 high). Turn **External antenna** off under **Status** to go back to the built-in one until the next restart. Keep the antenna flat and away from the board and battery.
+#### Antenna
+
+The board uses an external antenna on its U.FL socket: the config switches the XIAO's RF switch away from the built-in ceramic antenna (GPIO3 low, GPIO14 high). Keep the antenna flat and away from the board and battery.
+
+**External antenna** under **Status** goes back to the built-in antenna, but only until the next restart, and every wake from deep sleep is a restart. If you have no external antenna, change `restore_mode: ALWAYS_ON` to `ALWAYS_OFF` under `name: "External antenna"` in `koreader-button.yaml` and flash again.
 
 The config needs ESPHome 2025.12 or newer.
+
+#### Troubleshooting
+
+The web page's **Last page turn** says what happened to the last press:
+
+| It says | What to do |
+|---|---|
+| `Next: OK (120 ms)` | All good; the time is how long the reader took to answer |
+| `no book open` | The reader answered, but KOReader is on its file browser. Open a book |
+| `no reader answered (is the plugin on?)` | Turn the plugin on (**Menu > Network > KOReader Button**), and check the reader is on the same Wi-Fi. Then press **Find reader** |
+| `network error` | The button isn't on Wi-Fi. Check the Wi-Fi signal on the same page, or the antenna |
+
+If the first press after a long break takes a second or two, the button was asleep: that's normal.
 
 ## 3D Model
 
@@ -155,13 +189,14 @@ Files are in [`3d-model/v2/`](3d-model/v2/). Case dimensions: 59x30x17.4 mm.
 
 | File | Print |
 |------|-------|
-| `koreader-button-v2.3mf` | All parts on one plate, already oriented. Lid and slider come with their second-colour inlay as a part |
+| `koreader-button-v2-A1.3mf` | Bambu Studio project for the A1, ready to slice: 0.20 mm Standard, body in white and inlays in orange as printed in the photos. Pick your own filaments when you open it |
+| `koreader-button-v2.3mf` | All parts on one plate, already oriented, for any slicer. Lid and slider come with their second-colour inlay as a part; the colours in it are placeholders |
 | `koreader-button-v2-body.stl` | Upright |
 | `koreader-button-v2-lid.stl` + `-lid-logo-inlay.stl` | Top face on the bed, logo in a second colour |
 | `koreader-button-v2-button-cap.stl` | Top face on the bed, for a smooth top. The two retaining tabs overhang 1.6 mm at the top of the print; add a support under them if your printer droops |
 | `koreader-button-v2-slider.stl` + `-slider-flag-inlay.stl` | Plate down, ON flag in a second colour |
 
-PLA, no supports (see the cap note). Use the **0.12 mm Fine** preset (v1 was printed with it on a Bambu A1). The 0.20 mm Standard preset is faster, but too coarse for the tiny slider, the snap beads and the small inlays. The second colour only appears in a few layers of each part, so colour changes are few.
+PLA, no supports (see the cap note). The 0.20 mm Standard preset works: the case in the photos was printed with it on a Bambu A1, in about an hour and a half. A 0.12 mm preset gives slightly crisper small parts (the slider, the snap beads, the inlays), but it isn't needed. The second colour only appears in a few layers of each part, so colour changes are few.
 
 Changes from v1:
 
@@ -173,10 +208,10 @@ Changes from v1:
 - **USB-C:** the wall in front of the port is thinned to 1.2 mm, with a plain rounded opening.
 - The battery is held down by ribs under the lid and supported by posts at its far end.
 
-The model is parametric: [`enclosure.py`](3d-model/v2/enclosure.py) ([build123d](https://github.com/gumyr/build123d)). Change a value at the top and run `python build_outputs.py` to regenerate the STL files, the 3MF and the viewer. Values worth checking against your parts:
+The model is parametric: [`enclosure.py`](3d-model/v2/enclosure.py) ([build123d](https://github.com/gumyr/build123d)). Change a value at the top and run `python build_outputs.py` to regenerate the STL files, the 3MF and the viewer (it needs `pip install build123d trimesh numpy`). The A1 project file isn't regenerated: open the new 3MF in Bambu Studio and save it again. Values worth checking against your parts:
 
 - `ON_TOWARD`: which end the slider points to for ON. It depends on which outer pin of the slide switch you wired.
-- `TACT_H`: height of your 6x6 switch. The pedestal adjusts automatically. The kit sizes 4.3–7 mm all fit.
+- `TACT_H`: height of your 6x6 switch (default 5.0 mm). The pedestal adjusts automatically, so switches from 4.3 to about 8 mm tall all fit.
 - `SW_L`, `SW_D`, `SW_H`, `HANDLE_LEN`: slide switch body and handle size.
 
 #### Assembly (v2)
@@ -185,11 +220,13 @@ The model is parametric: [`enclosure.py`](3d-model/v2/enclosure.py) ([build123d]
 2. Drop the slider into the empty switch bay with the knob facing the wall, then push the knob out through the slot.
 3. Press the slide switch down into its pocket behind the slider. Its handle slides down into the slider's open socket, and the two lips click over the switch.
 4. Solder the battery wires to the BAT pads under the XIAO, keeping the joints flat, and lead them out to the side. Put the board in component side up: USB-C end into the opening first, then press the other end down until the hooks click over it. Lay the battery on top.
-5. Put the button cap into the lid from the inside. Line up the key gap in the lid's lip with the rib at the button end, then press the lid on until it clicks.
+5. Connect the antenna to the U.FL socket and lay it flat beside the battery, away from the board.
+6. Flash the firmware and test a page turn (see [Setup](#setup)) before you close the case.
+7. Put the button cap into the lid from the inside. Line up the key gap in the lid's lip with the rib at the button end, then press the lid on until it clicks.
 
 ### v1
 
-The original case is in [`3d-model/v1/`](3d-model/v1/) (STL and 3MF). Case dimensions: 54x29x16 mm. Also available on [MakerWorld](https://makerworld.com/en/models/2712283-koreader-button).
+The original case is in [`3d-model/v1/`](3d-model/v1/) (STL and 3MF), for the 12x12 switch and an M1.7x8 screw. Case dimensions: 54x29x16 mm. Both versions are on [MakerWorld](https://makerworld.com/en/models/2712283-koreader-button).
 
 ## License
 
