@@ -123,7 +123,6 @@ Create a `secrets.yaml` next to the config file:
 ```yaml
 wifi_ssid: "YOUR_WIFI_SSID"
 wifi_password: "YOUR_WIFI_PASSWORD"
-ota_password: "pick-a-password"
 ap_password: "pick-a-password"
 web_password: "pick-a-password"
 koreader_button_api_key: "..."   # openssl rand -base64 32

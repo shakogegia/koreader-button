@@ -45,8 +45,9 @@ api:
     key: !secret koreader_button_api_key
 
 ota:
+  # Only accepts updates encrypted with the API key above.
   - platform: esphome
-    password: !secret ota_password
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid
@@ -82,6 +83,8 @@ captive_portal:
 web_server:
   port: 80
   version: 3
+  # No updates through the page: they'd be unencrypted.
+  ota: false
   # Serve the page's script from the device itself, so it also works on the
   # fallback hotspot with no internet
   local: true
